@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Offline helper for Lunamix anti-censorship tools: how to test, what leaks mean, how to read results and how to switch proxies safely.">
+<meta name="color-scheme" content="light dark">
+<title>Offline Check Helper — Lunamix</title>
+<style>
+  :root {
+    --bg: #f6f7fb; --panel: #ffffff; --text: #172033; --muted: #566174;
+    --line: #dfe4ee; --accent: #1d6b5c; --accent-2: #2563eb; --soft: #eef4f2;
+    --warn-bg: #fff7e6; --warn-line: #c47a00; --code-bg: #eef2f8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b101b; --panel: #131b2d; --text: #eef3fb; --muted: #9aa8c4;
+      --line: #26314a; --accent: #67e3c2; --accent-2: #86b8ff; --soft: #16233a;
+      --warn-bg: #2a2110; --warn-line: #fbbf24; --code-bg: #1a2438;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 34px 18px 56px; }
+  h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.1; margin: 0 0 8px; letter-spacing: -.02em; }
+  h2 { font-size: clamp(20px, 3vw, 26px); line-height: 1.2; margin: 0 0 10px; letter-spacing: -.01em; }
+  h3 { font-size: 17px; margin: 16px 0 4px; }
+  .lede { color: var(--muted); font-size: 18px; margin: 0 0 20px; max-width: 70ch; }
+  .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; background: var(--accent); color: #062019; font: 700 11px/1.5 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin: 0 0 16px; }
+  .warn { background: var(--warn-bg); border-left: 4px solid var(--warn-line); border-radius: 8px; padding: 12px 14px; margin: 12px 0; }
+  .warn strong { display: block; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+  nav.toc a { display: inline-block; padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 13px; text-decoration: none; background: var(--panel); }
+  nav.toc a:hover { color: var(--text); border-color: var(--accent); }
+  a { color: var(--accent-2); }
+  a:focus-visible, input:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  ol, ul { margin: 8px 0 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { background: var(--code-bg); padding: 1px 5px; border-radius: 5px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; }
+  .tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 12px; }
+  .tool { display: block; padding: 12px 13px; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; color: var(--text); background: var(--soft); }
+  .tool:hover { border-color: var(--accent-2); }
+  .tool strong { display: block; font-size: 15px; }
+  .tool span { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .checklist { list-style: none; padding-left: 0; }
+  .checklist li { display: flex; gap: 9px; align-items: flex-start; padding: 7px 0; border-top: 1px solid var(--line); }
+  .checklist li:first-child { border-top: 0; }
+  .checklist input { margin-top: 4px; width: 17px; height: 17px; accent-color: var(--accent); flex: none; }
+  .checklist label { cursor: pointer; }
+  details { border-top: 1px solid var(--line); padding: 10px 0; }
+  details:first-of-type { border-top: 0; }
+  summary { cursor: pointer; font-weight: 650; }
+  details p, details ul { margin: 8px 0 0; color: var(--muted); }
+  .status-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .status-line button { font: 600 13px/1.2 inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--text); cursor: pointer; }
+  .note { color: var(--muted); font-size: 14px; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 22px; border-top: 1px solid var(--line); padding-top: 14px; }
+  @media print { nav.toc, .status-line button { display: none; } body { background: #fff; color: #000; } }
+</style>
+</head>
+<body>
+<main>
+  <p><span class="badge">Works offline</span></p>
+  <h1>Offline Check Helper</h1>
+  <p class="lede">A short guide for the Lunamix leak and proxy tools. Use it to plan a test, understand the words, and change to a proxy with less risk. This page makes no network requests and loads nothing from other sites.</p>
+
+  <nav class="toc" aria-label="On this page">
+    <a href="#steps">1. Test steps</a>
+    <a href="#meanings">2. What results mean</a>
+    <a href="#limits">3. What you cannot check here</a>
+    <a href="#switch">4. Switch proxies safely</a>
+    <a href="#mistakes">5. Common mistakes</a>
+    <a href="#checklist">6. Checklist</a>
+  </nav>
+
+  <div class="panel warn">
+    <strong>No test proves full safety.</strong>
+    Browser tests show what this browser can see at one moment. Other apps, other browsers, the operating system and the network can still leak or block traffic. A clean result is one clue, not a guarantee.
+  </div>
+
+  <section class="panel" id="steps">
+    <h2>1. Run the checks in this order</h2>
+    <p class="note">Turn on the proxy or VPN that you want to test first. Open the tools from this collection. Some tools need internet access. If one tool does not work in your browser, note that and go on.</p>
+    <ol>
+      <li><b>Find your exit IP first.</b> Open <a href="../egresslens/index.html">EgressLens</a>. It asks many public services which IP they see. Look for more than one public IP in the results. That can mean a split route, an IPv6 leak, or a WebRTC leak.</li>
+      <li><b>Check WebRTC.</b> Open <a href="../webrtc-leak-detector/index.html">WebRTC Leak Detector</a> and <a href="../webrtc-stun-check/index.html">WebRTC STUN Check</a>. Compare the public IP they show with the exit IP from step 1. A public IP that is not your proxy exit can be a leak.</li>
+      <li><b>Check which resolver answers you.</b> Open <a href="../edns-resolver-probe/index.html">EDNS Resolver Probe</a>. It shows which DNS resolver answers and whether EDNS Client Subnet sends your network address. Open <a href="../dns-speed-test/index.html">DNS Speed Test</a> to test public DoH resolvers. Open <a href="../doh-latency-test/index.html">DoH Latency Test</a> to time a longer list of DoH resolvers.</li>
+      <li><b>Check for local clues.</b> Open <a href="../vpn-timezone-check/index.html">VPN Time Zone Check</a>. A time zone mismatch is a clue only. A match does not prove that there is no VPN.</li>
+      <li><b>Check reachability.</b> Open <a href="../site-reachability/index.html">Site Reachability Check</a>. It shows whether popular sites answer from this browser, and it lets you test one URL. Use it before and after you switch proxy.</li>
+      <li><b>Change your settings, then test again.</b> Read the next sections before you pick a proxy. Run the same checks again after the change, and compare the results.</li>
+    </ol>
+    <div class="tools" aria-label="Collection tools">
+      <a class="tool" href="../egresslens/index.html"><strong>EgressLens</strong><span>Exit IPs and leaks across many probes</span></a>
+      <a class="tool" href="../webrtc-leak-detector/index.html"><strong>WebRTC Leak Detector</strong><span>HTTP IP compared with WebRTC candidates</span></a>
+      <a class="tool" href="../webrtc-stun-check/index.html"><strong>WebRTC STUN Check</strong><span>WebRTC candidates with public STUN servers</span></a>
+      <a class="tool" href="../edns-resolver-probe/index.html"><strong>EDNS Resolver Probe</strong><span>Which resolver answers and EDNS Client Subnet</span></a>
+      <a class="tool" href="../dns-speed-test/index.html"><strong>DNS Speed Test</strong><span>DoH response times for 33 resolvers</span></a>
+      <a class="tool" href="../doh-latency-test/index.html"><strong>DoH Latency Test</strong><span>Times a long list of DoH resolvers</span></a>
+      <a class="tool" href="../site-reachability/index.html"><strong>Site Reachability Check</strong><span>Do popular sites answer, and a custom URL test</span></a>
+      <a class="tool" href="../vpn-timezone-check/index.html"><strong>VPN Time Zone Check</strong><span>Browser time zone compared with IP time zone</span></a>
+      <a class="tool" href="../dns-webrtc-guide/index.html"><strong>DNS-over-HTTPS &amp; WebRTC Guide</strong><span>Longer guide to enable DoH and fix WebRTC leaks</span></a>
+      <a class="tool" href="../sandstone/index.html"><strong>Sandstone</strong><span>Browser web proxy on a public Wisp relay</span></a>
+      <a class="tool" href="../corn-ng/index.html"><strong>CornNG</strong><span>Browser web proxy with relay auto-probe (needs a local server or HTTPS)</span></a>
+    </div>
+  </section>
+
+  <section class="panel" id="meanings">
+    <h2>2. What the results mean</h2>
+    <details open>
+      <summary>IP address and exit IP</summary>
+      <p>Every site you contact sees a public IP address. A VPN or proxy replaces that address with the address of its server. An "exit IP" is the address the target site sees. If probes report different exit IPs, your traffic may use more than one path, or some probes may fail and use a different route.</p>
+    </details>
+    <details>
+      <summary>DNS leak</summary>
+      <p>DNS turns a site name into an IP address. A DNS leak means your DNS queries go to a resolver outside your VPN or proxy tunnel. The resolver, your internet provider or a local network can then see which names you look up. To reduce this risk, use DNS-over-HTTPS (DoH) or DNS-over-TLS in a browser or system that supports it, and test again after the change.</p>
+    </details>
+    <details>
+      <summary>WebRTC leak</summary>
+      <p>WebRTC lets browsers make direct peer-to-peer connections. It can share network addresses (ICE candidates) to find a path between peers. If it shares your real public IP while your normal traffic uses a VPN, sites that use WebRTC can learn both addresses. Chrome normally hides local addresses with random <code>.local</code> names, but public candidates can still show an exit. If you see a public IP that is not your proxy exit, turn off WebRTC or block it in your browser settings.</p>
+    </details>
+    <details>
+      <summary>IPv6 leak</summary>
+      <p>Many VPNs carry IPv4 traffic only. If your network has IPv6 and the VPN does not carry it, IPv6 connections can go around the tunnel. Compare IPv4 and IPv6 results in EgressLens. If they differ, disable IPv6 on the device or use a VPN that carries IPv6.</p>
+    </details>
+    <details>
+      <summary>EDNS Client Subnet (ECS)</summary>
+      <p>A DNS resolver can pass part of your IP network to the authoritative server that owns a domain name. This is called EDNS Client Subnet. It can help speed up content delivery, but it also shares your rough location with more parties. The EDNS Resolver Probe shows whether a resolver sends this information for your query.</p>
+    </details>
+    <details>
+      <summary>Proxy and VPN detection</summary>
+      <p>Sites can guess that you use a proxy or VPN from many signs: a data-centre IP, a time zone that does not match the IP location, a browser language that does not match, known relay address lists, and more. The time zone check shows one of these signs. Each sign alone can be wrong, and together they still do not prove that a connection is direct.</p>
+    </details>
+    <details>
+      <summary>DoH latency and resolver choice</summary>
+      <p>DoH sends DNS queries over HTTPS, usually on port 443. It is harder to block than plain DNS and can hide the names you look up from your local network. Latency results depend on your path and your provider. A faster resolver may log your queries; check the resolver's privacy policy before you trust it.</p>
+    </details>
+  </section>
+
+  <section class="panel" id="limits">
+    <h2>3. What you cannot check in this collection</h2>
+    <p>A page in a browser cannot open raw TCP connections, send a TLS ClientHello by itself, or send DNS-over-TLS (DoT) queries to port 853. Browsers only give page scripts the fetch, WebSocket and WebRTC APIs. So these checks are missing here:</p>
+    <ul>
+      <li><b>DoT check (port 853):</b> not possible in page JavaScript. DNS Speed Test only estimates DoT latency. Use a desktop tool such as <code>kdig +tls</code>, or a network you control.</li>
+      <li><b>TLS and ECH check:</b> page scripts can see an <code>https</code> page load, but not the TLS handshake details or whether Encrypted Client Hello (ECH) was used. Check your browser's developer tools or an external TLS test on another site.</li>
+      <li><b>Server-side block check:</b> a page loaded through the same blocked network cannot tell you if a site is blocked from another country. That needs a remote server or a test service outside your network.</li>
+      <li><b>Quake-family game:</b> no single-file HTML version with free game data is included. The available web port needs separate game data files.</li>
+    </ul>
+    <div class="warn">
+      <strong>Do not trust a proxy because a test looks clean.</strong>
+      A public proxy can still read the sites you open, change pages, or log your address. Tests only show what the proxy shows to the probes in the test.
+    </div>
+  </section>
+
+  <section class="panel" id="switch">
+    <h2>4. How to switch to a working proxy with less risk</h2>
+    <ol>
+      <li><b>Pick the source, not only the speed.</b> Use a proxy run by someone you trust, a network you control, or a listed project you can check. Public relays can stop at any time. A relay that works today can fail tomorrow.</li>
+      <li><b>Do not log in through a public web proxy.</b> Do not enter passwords, bank details, codes or private messages on a page loaded through Sandstone, CornNG or another public relay. The relay operator can see and change unencrypted traffic and can log what you open.</li>
+      <li><b>Prefer HTTPS sites.</b> Check for the lock icon and the correct site name before you type anything private. A proxy changes the page; HTTPS limits what it can read or change.</li>
+      <li><b>Use one route at a time.</b> Turn off other VPNs, proxy extensions and sharing features before a test. More than one route makes results hard to read.</li>
+      <li><b>Use the tools here as a smoke test.</b> For daily use, a VPN or proxy you control is safer than a free public relay. If you use a public relay, close its tabs when you finish and do not keep sessions open.</li>
+      <li><b>Test again after each change.</b> Run EgressLens and the WebRTC tools again. Compare exit IPs. Use Site Reachability Check to see if a site you need still loads.</li>
+    </ol>
+  </section>
+
+  <section class="panel" id="mistakes">
+    <h2>5. Common mistakes</h2>
+    <ul>
+      <li><b>Testing with the proxy off.</b> Turn it on before the test, then confirm the exit IP changed.</li>
+      <li><b>Using a <code>file://</code> page for a proxy.</b> Sandstone works from a local file. CornNG needs a web address with HTTPS, or <code>localhost</code>, because it registers a service worker. Serve the folder with a local static server for testing.</li>
+      <li><b>Reading one result as proof.</b> One HTTP probe can fail or time out while the network works. Repeat tests and look for a pattern.</li>
+      <li><b>Ignoring clear-text DNS.</b> If your browser uses DoH but the operating system still sends plain DNS, other apps can still leak names. Check the system resolver too.</li>
+      <li><b>Checking only one browser.</b> Each browser has its own proxy and WebRTC settings. Test the browser you will use, and remember that other apps are not covered.</li>
+    </ul>
+  </section>
+
+  <section class="panel" id="checklist">
+    <h2>6. Checklist</h2>
+    <p class="note">Your ticks stay on this device and clear when you reload. Print this page to keep a paper copy.</p>
+    <ul class="checklist" id="checklist-items">
+      <li><input id="c1" type="checkbox"><label for="c1">I wrote down my exit IP with the proxy or VPN off, for a baseline.</label></li>
+      <li><input id="c2" type="checkbox"><label for="c2">I turned on one proxy or VPN and checked that the exit IP changed.</label></li>
+      <li><input id="c3" type="checkbox"><label for="c3">EgressLens shows one public exit IP, or I understand why it shows more.</label></li>
+      <li><input id="c4" type="checkbox"><label for="c4">WebRTC checks show no public IP that is outside my proxy exit.</label></li>
+      <li><input id="c5" type="checkbox"><label for="c5">The resolver probe shows which DNS resolver answers, and I checked EDNS Client Subnet.</label></li>
+      <li><input id="c6" type="checkbox"><label for="c6">I tested more than one DoH resolver and picked one whose privacy policy I accept.</label></li>
+      <li><input id="c7" type="checkbox"><label for="c7">I understand that the time zone check is a clue only, not proof.</label></li>
+      <li><input id="c8" type="checkbox"><label for="c8">Site Reachability Check loads the sites I need.</label></li>
+      <li><input id="c9" type="checkbox"><label for="c9">I will not log in to private accounts through a public relay.</label></li>
+      <li><input id="c10" type="checkbox"><label for="c10">I repeated the tests after changing any setting.</label></li>
+    </ul>
+    <div class="status-line">
+      <span id="progress" aria-live="polite">0 of 10 done</span>
+      <button id="reset" type="button">Reset ticks</button>
+    </div>
+  </section>
+
+  <div class="panel warn">
+    <strong>Local note only.</strong>
+    This page does not save your notes, IP addresses or results. It only remembers the checklist ticks in this tab until you reload or close it.
+  </div>
+
+  <footer>
+    Offline Check Helper is original work for the Lunamix Ultimate collection, written in simple English. MIT License, © 2026 AstroBunnyStar. This page contains no third-party code and makes no network requests.
+  </footer>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('#checklist-items input[type="checkbox"]'));
+  var progress = document.getElementById('progress');
+  function update() {
+    var done = boxes.filter(function (b) { return b.checked; }).length;
+    progress.textContent = done + ' of ' + boxes.length + ' done';
+  }
+  boxes.forEach(function (b) { b.addEventListener('change', update); });
+  document.getElementById('reset').addEventListener('click', function () {
+    boxes.forEach(function (b) { b.checked = false; });
+    update();
+  });
+  update();
+})();
+</script>
+</body>
+</html>

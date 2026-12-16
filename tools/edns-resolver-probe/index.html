@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>EDNS Resolver Probe — which DNS resolver actually answered?</title>
+<meta name="description" content="A dependency-free browser probe that names the DNS resolver that really answered for you, and uses EDNS Client Subnet to tell a genuine leak from an anycast artefact." />
+<style>
+  :root{ --ink:#12141a; --dim:#6b7280; --line:#e5e7eb; --ok:#0f766e; --warn:#b45309; --bad:#b91c1c; --bg:#fbfbfd; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:16px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:2rem 1rem}
+  main{max-width:44rem;margin:0 auto}
+  h1{font-size:1.4rem;letter-spacing:-.02em;margin:0 0 .3rem}
+  .sub{color:var(--dim);margin:0 0 1.6rem;font-size:.9rem}
+  button{font:inherit;background:var(--ink);color:#fff;border:0;border-radius:6px;
+         padding:.7rem 1.2rem;cursor:pointer}
+  button:disabled{opacity:.45;cursor:default}
+  table{border-collapse:collapse;width:100%;margin:1.4rem 0;font-size:.87rem}
+  th,td{text-align:left;padding:.5rem .6rem;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--dim);font-weight:400;white-space:nowrap}
+  .verdict{border-left:3px solid var(--line);padding:.7rem 1rem;margin:1.4rem 0;font-size:.92rem}
+  .verdict.ok{border-color:var(--ok)} .verdict.warn{border-color:var(--warn)}
+  .verdict.bad{border-color:var(--bad)}
+  .muted{color:var(--dim);font-size:.82rem}
+  footer{margin-top:2.5rem;padding-top:1.2rem;border-top:1px solid var(--line);
+         color:var(--dim);font-size:.82rem}
+  a{color:inherit}
+</style>
+</head>
+<body>
+<main>
+  <h1>EDNS Resolver Probe</h1>
+  <p class="sub">Which DNS resolver actually answered for you — and, when it discloses it, which network you are really on.</p>
+
+  <button id="run">Run 4 queries</button>
+  <div id="out"></div>
+
+  <div class="verdict muted">
+    <strong>How it reads.</strong> Each query resolves a single-use hostname, so the
+    authoritative server can name the resolver that asked. <code>dns</code> is that
+    resolver — anycast makes its country unreliable on its own. <code>edns</code> is the
+    EDNS Client Subnet the resolver forwarded: that one names your real network. A Swiss
+    resolver disclosing a French subnet is a leak; a Swiss resolver with no ECS is simply
+    unknown, and this probe says so rather than guessing.
+  </div>
+
+  <footer>
+    Source and method:
+    <a href="https://github.com/ricco020/edns-resolver-probe">github.com/ricco020/edns-resolver-probe</a> ·
+    hosted version with field-by-field explanation:
+    <a href="https://www.anonymflow.com/en/tools/dns-leak-test">anonymflow.com</a> ·
+    observations come from <a href="https://ip-api.com">ip-api.com</a>. MIT.
+  </footer>
+</main>
+
+<script>
+// One fresh resolution per query: the endpoint redirects to a random single-use
+// subdomain, so the authoritative side reports whoever looked it up.
+const ENDPOINT = "https://edns.ip-api.com/json";
+const QUERIES = 4;
+const TIMEOUT = 6000;
+
+async function one() {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), TIMEOUT);
+  try {
+    // cache:no-store matters: a cached answer would name a stale resolver.
+    const r = await fetch(ENDPOINT + "?_=" + Math.random(), {signal: ctl.signal, cache: "no-store"});
+    if (!r.ok) return null;
+    return await r.json();
+  } catch { return null; }
+  finally { clearTimeout(t); }
+}
+
+// Every value below comes from a third-party API. Nothing is ever interpolated
+// into markup: nodes are built with createElement and filled with textContent,
+// so untrusted strings cannot become HTML by construction.
+function el(tag, text, cls) {
+  const n = document.createElement(tag);
+  if (text !== undefined && text !== null) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+
+function describe(part) {
+  if (!part) return "not disclosed";
+  return [part.geo, part.ip].filter(Boolean).join(" — ") || "?";
+}
+
+function render(rows) {
+  const out = document.getElementById("out");
+  out.replaceChildren();
+  const seen = rows.filter(Boolean);
+
+  if (!seen.length) {
+    const v = el("div", null, "verdict warn");
+    v.append(el("strong", "No response from the provider."),
+             " That is a failure to measure, not a clean result — nothing is concluded.");
+    out.append(v);
+    return;
+  }
+
+  const table = el("table");
+  const head = el("tr");
+  ["#", "resolver (dns)", "client subnet (edns)"].forEach(h => head.append(el("th", h)));
+  table.append(head);
+
+  const ecs = [];
+  seen.forEach((d, i) => {
+    const dns = d.dns || null;
+    const e = d.edns || null;
+    if (e) ecs.push(e);
+    const tr = el("tr");
+    tr.append(el("td", String(i + 1)), el("td", describe(dns)), el("td", describe(e)));
+    table.append(tr);
+  });
+  out.append(table);
+
+  const dnsGeos = [...new Set(seen.map(d => (d.dns || {}).geo).filter(Boolean))];
+  const ecsGeos = [...new Set(ecs.map(e => e.geo).filter(Boolean))];
+
+  const v = el("div", null, "verdict warn");
+  if (!ecsGeos.length) {
+    v.append(el("strong", "Unknown."),
+      " No resolver disclosed an EDNS Client Subnet (Cloudflare strips it by default), " +
+      "so the resolver's country cannot be separated from an anycast artefact. This is " +
+      "not evidence of a leak, and not evidence of its absence.");
+  } else if (dnsGeos.length && ecsGeos.some(g => !dnsGeos.includes(g))) {
+    v.className = "verdict bad";
+    v.append(el("strong", "Mismatch."),
+      " The resolver reports " + dnsGeos.join(", ") + " while the disclosed client subnet is " +
+      ecsGeos.join(", ") + ". The second names your real network, so this is not an " +
+      "anycast artefact.");
+  } else {
+    v.className = "verdict ok";
+    v.append(el("strong", "Consistent."),
+      " Resolver and disclosed client subnet agree (" + ecsGeos.join(", ") + "). Within " +
+      "what a browser can observe, nothing indicates a leak.");
+  }
+  if (seen.length < QUERIES) {
+    v.append(el("span",
+      " Only " + seen.length + " of " + QUERIES + " queries answered; resolver rotation " +
+      "may not be fully sampled.", "muted"));
+  }
+  out.append(v);
+}
+
+document.getElementById("run").addEventListener("click", async (ev) => {
+  const b = ev.currentTarget;
+  b.disabled = true; b.textContent = "Running…";
+  document.getElementById("out").replaceChildren();
+  const rows = [];
+  for (let i = 0; i < QUERIES; i++) rows.push(await one());
+  render(rows);
+  b.disabled = false; b.textContent = "Run 4 queries again";
+});
+</script>
+</body>
+</html>

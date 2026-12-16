@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A simple static host reachability check that runs fully in your browser.">
+<title>Site Reachability Check</title>
+<style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f5f7fa; color: #1f2937; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+.hero.is-primary { background: #00b89c; color: #fff; }
+.hero-body { padding: 1.6rem 1.5rem; max-width: 1100px; margin: 0 auto; }
+.title { margin: 0; font-size: 2rem; line-height: 1.2; }
+.subtitle { font-size: 1.15rem; font-weight: 650; color: #4b5563; margin: 0 0 0.7rem; }
+.hero .subtitle { color: #eafffb; }
+.container { max-width: 1100px; margin: 0 auto; padding: 0 1.5rem 2rem; }
+.columns { display: flex; flex-wrap: wrap; gap: 0 1.5rem; align-items: flex-start; }
+.column.is-half { flex: 1 1 430px; min-width: 0; }
+.box { background: #fff; border-radius: 8px; box-shadow: 0 2px 8px rgba(0, 0, 0, .08); padding: 1.25rem; margin-top: 1.5rem; }
+.content p, .box p { margin: 0 0 0.8rem; }
+.mt-6 { margin-top: 1.5rem; }
+.mb-5 { margin-bottom: 0.9rem; }
+.pb-2 { padding-bottom: 0.4rem; }
+.pb-4 { padding-bottom: 0.8rem; }
+.pb-6 { padding-bottom: 1.2rem; }
+.pr-2 { padding-right: 0.4rem; }
+.ml-5 { margin-left: 1.1rem; }
+.m-2 { margin: 0.4rem 0; }
+.is-flex-direction-column { display: flex; flex-direction: column; }
+details.monitor-detail { border-top: 1px solid #eef0f4; padding-top: 0.35rem; }
+details.monitor-detail summary { cursor: pointer; list-style-position: outside; }
+details.group-detail > summary { cursor: pointer; }
+.statusOuter { display: inline-block; }
+.tag.status { display: inline-block; min-width: 82px; text-align: center; padding: 1px 8px; border-radius: 999px; font: 650 12px/1.6 ui-monospace, Menlo, Consolas, monospace; background: #e5e7eb; color: #374151; }
+.tag.status.is-success { background: #10b981; color: #06281f; }
+.tag.status.is-danger { background: #ef4444; color: #fff; }
+.tag.status.checking { background: #f59e0b; color: #2b1b00; }
+pre.monitor-details { white-space: pre-wrap; word-break: break-word; background: #f8fafc; border: 1px solid #eef0f4; border-radius: 6px; padding: 0.5rem 0.65rem; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; color: #475569; }
+pre.monitor-details p { margin: 0.2rem 0; }
+.field-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.6rem 0; }
+.field-row input { flex: 1 1 240px; padding: 0.5rem 0.65rem; border: 1px solid #d1d5db; border-radius: 6px; font: 14px/1.4 inherit; color: #111827; background: #fff; }
+.field-row button { padding: 0.5rem 0.9rem; border: 0; border-radius: 6px; background: #2563eb; color: #fff; font-weight: 650; cursor: pointer; }
+.field-row button:disabled { opacity: .55; cursor: not-allowed; }
+a { color: #2563eb; }
+code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.9em; }
+.note { font-size: 0.9rem; color: #4b5563; }
+</style>
+</head>
+<body>
+<section class="hero is-primary">
+  <div class="hero-body">
+    <p class="title">Site Reachability Check</p>
+    <p class="subtitle">See which sites answer from this browser</p>
+  </div>
+</section>
+<section>
+  <div class="container">
+    <div class="columns">
+      <div class="column is-half">
+        <div class="box mt-6">
+          <p id="noscript">This tool needs JavaScript.</p>
+          <div class="content">
+            <div id="checks" class="is-flex-direction-column"></div>
+          </div>
+        </div>
+        <div class="box mt-6">
+          <h3 class="subtitle">Test any URL</h3>
+          <p class="note">Type a site or page URL. The page tries a cross-origin request with <code>no-cors</code> and an 8 second timeout.</p>
+          <form id="custom-form" class="field-row" autocomplete="off">
+            <input id="custom-url" type="text" inputmode="url" placeholder="example.com" aria-label="URL to test">
+            <button id="custom-button" type="submit">Test URL</button>
+          </form>
+          <p><span id="custom-status" class="tag status">not tested</span></p>
+          <pre id="custom-log" class="monitor-details"></pre>
+          <p class="note"><b>This is not proof.</b> With <code>no-cors</code> the browser hides the HTTP status code and the page content. "Got a response" only means a connection completed: a captive portal, filter page or proxy can also answer. "No response" can mean blocking, a timeout, or another network error.</p>
+        </div>
+      </div>
+      <div class="column is-half">
+        <div class="box mt-6">
+          <h3 class="subtitle">About</h3>
+          <p class="pb-4">A health check dashboard that runs client-side checks for a list of endpoints. All checks run in the browser, so you can host it as static files. Each site icon check shows whether that site's icon loaded from your browser.</p>
+          <p class="pb-4">Adapted from <a href="https://github.com/robalexdev/host-reachability-check">robalexdev/host-reachability-check</a> (MIT). This copy has the monitor list inlined and curated, the GoatCounter analytics tag removed, the Bulma stylesheet replaced by small inline CSS, and a custom URL check added.</p>
+        </div>
+        <div class="box mt-6">
+          <h3 class="subtitle">Help</h3>
+          <p class="pb-4">For more debugging information, open your browser's developer tools.</p>
+          <ol class="ml-5">
+            <li>Open the Network tab to watch requests and their status.</li>
+            <li>Open the Console to see logs and errors from the page.</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<script>
+const MONITOR_CONFIG = {
+  "refreshSeconds": 60,
+  "burstCache": true,
+  "groups": [
+    {
+      "name": "Popular sites",
+      "about": "Each row loads a small icon from the site. A loaded icon means the domain answered from this browser. A blocked icon can mean DNS blocking, a firewall, or a missing icon file.",
+      "monitors": [
+        {
+          "name": "Google",
+          "url": "https://www.google.com/favicon.ico",
+          "check": "img",
+          "about": "www.google.com"
+        },
+        {
+          "name": "YouTube",
+          "url": "https://www.youtube.com/favicon.ico",
+          "check": "img",
+          "about": "www.youtube.com"
+        },
+        {
+          "name": "Wikipedia",
+          "url": "https://www.wikipedia.org/favicon.ico",
+          "check": "img",
+          "about": "www.wikipedia.org"
+        },
+        {
+          "name": "GitHub",
+          "url": "https://github.com/favicon.ico",
+          "check": "img",
+          "about": "github.com"
+        },
+        {
+          "name": "Reddit",
+          "url": "https://www.reddit.com/favicon.ico",
+          "check": "img",
+          "about": "www.reddit.com"
+        },
+        {
+          "name": "Facebook",
+          "url": "https://www.facebook.com/favicon.ico",
+          "check": "img",
+          "about": "www.facebook.com"
+        },
+        {
+          "name": "BBC",
+          "url": "https://www.bbc.com/favicon.ico",
+          "check": "img",
+          "about": "www.bbc.com"
+        },
+        {
+          "name": "Hacker News",
+          "url": "https://news.ycombinator.com/favicon.ico",
+          "check": "img",
+          "about": "news.ycombinator.com"
+        },
+        {
+          "name": "Cloudflare",
+          "url": "https://www.cloudflare.com/favicon.ico",
+          "check": "img",
+          "about": "www.cloudflare.com"
+        },
+        {
+          "name": "DuckDuckGo",
+          "url": "https://duckduckgo.com/favicon.ico",
+          "check": "img",
+          "about": "duckduckgo.com"
+        },
+        {
+          "name": "Telegram",
+          "url": "https://telegram.org/favicon.ico",
+          "check": "img",
+          "about": "telegram.org"
+        }
+      ]
+    },
+    {
+      "name": "Control (expected to fail)",
+      "about": "These rows must show \"down\". They show that a failed check is visible and that the \"healthy\" result is not automatic.",
+      "monitors": [
+        {
+          "name": "Invalid test domain",
+          "url": "https://blocked-check.invalid/favicon.ico",
+          "check": "img",
+          "about": "The .invalid TLD never resolves (RFC 2606). Expected result: down."
+        }
+      ]
+    }
+  ]
+};
+function setStatus(element, state) {
+  if (state == 'checking') {
+    element.innerText = 'checking';
+    // keep existing color
+  } else if (state == 'up') {
+    element.classList.add('is-success');
+    element.classList.remove('is-danger');
+    element.innerText = 'healthy';
+  } else {
+    element.classList.add('is-danger');
+    element.classList.remove('is-success');
+    element.innerText = 'down';
+  }
+}
+
+function logMessage(element, name, msg) {
+  var timestamp = new Date().toLocaleTimeString();
+  var p = document.createElement('p');
+  p.innerText = timestamp + ": " + msg;
+  addToListMaxSize(element, p, 20);
+  console.log(timestamp + ": " + name + " " + msg);
+}
+
+function addToListMaxSize(listElement, toAdd, maxSize) {
+  while (listElement.childElementCount >= maxSize) {
+    listElement.removeChild(listElement.firstChild);
+  }
+  listElement.appendChild(toAdd);
+}
+
+function setup(config) {
+  var checkDiv = document.querySelector('#checks');
+
+  var defaultRefresh = null;
+  if ('refreshSeconds' in config) {
+    defaultRefresh = config['refreshSeconds'];
+  }
+
+  var defaultBurstCache = true;
+  if ('burstCache' in config) {
+    defaultBurstCache = config['burstCache'];
+  }
+
+  for (grpIdx in config['groups']) {
+    const groupConfig = config['groups'][grpIdx];
+    const groupName = groupConfig['name'];
+    var aboutGroup = null;
+    if ('about' in groupConfig) {
+      aboutGroup = groupConfig['about'];
+    }
+
+    var groupDetails = document.createElement('details');
+    groupDetails.title = "click to show/hide group";
+    groupDetails.classList.add('group-detail');
+    groupDetails.open = true;
+    checkDiv.appendChild(groupDetails);
+
+    var groupSummary = document.createElement('summary');
+    groupSummary.innerText = groupName;
+    groupSummary.classList.add('subtitle');
+    groupSummary.classList.add('is-5');
+    groupSummary.classList.add('mb-5');
+    groupDetails.appendChild(groupSummary);
+
+
+    var monitorGroup = document.createElement('p');
+    monitorGroup.classList.add('pb-6');
+    groupDetails.appendChild(monitorGroup);
+
+    if (aboutGroup) {
+      var groupHelp = document.createElement('p');
+      groupHelp.innerText = aboutGroup;
+      monitorGroup.appendChild(groupHelp);
+    }
+
+    for (idx in groupConfig['monitors']) {
+      const monitorConfig = groupConfig['monitors'][idx];
+      const name = monitorConfig['name'];
+      const url = monitorConfig['url'];
+      const whichCheck = monitorConfig['check'];
+      var about = null;
+      if ('about' in monitorConfig) {
+        about = monitorConfig['about'];
+      }
+
+      var monitorDetails = document.createElement('details');
+      monitorDetails.classList.add('pb-2');
+      monitorDetails.classList.add('monitor-detail');
+      monitorDetails.title = "click to show/hide monitor details";
+      monitorGroup.appendChild(monitorDetails);
+
+      var monitorSummary = document.createElement('summary');
+      monitorDetails.appendChild(monitorSummary);
+
+      var statusOuter = document.createElement('span');
+      statusOuter.classList.add('statusOuter');
+      statusOuter.classList.add('pr-2');
+      monitorSummary.appendChild(statusOuter);
+
+      var statusSpan = document.createElement('span');
+      statusSpan.classList.add('tag');
+      statusSpan.classList.add('status');
+      statusSpan.classList.add('monitor-status');
+      statusSpan.innerText = 'initializing';
+      statusOuter.appendChild(statusSpan);
+
+      var nameSpan = document.createElement('span');
+      nameSpan.innerText = name;
+      monitorSummary.appendChild(nameSpan);
+
+      var details = document.createElement('pre');
+      details.classList.add('monitor-details');
+      details.classList.add('m-2');
+      monitorDetails.appendChild(details);
+      var detailsHeader = document.createElement('div');
+      detailsHeader.innerText = "URL: " + url;
+      details.appendChild(detailsHeader);
+      var detailsHeader2 = document.createElement('p');
+      detailsHeader2.innerText = "Check Type: " + whichCheck;
+      details.appendChild(detailsHeader2);
+      if (about) {
+        var detailsHeader3 = document.createElement('p');
+        detailsHeader3.innerText = about;
+        details.appendChild(detailsHeader3);
+      }
+
+      var siteRefresh = defaultRefresh;
+      if ('refreshSeconds' in monitorConfig) {
+        siteRefresh = monitorConfig['refreshSeconds'];
+      }
+
+      var params = null;
+      if ('params' in monitorConfig) {
+        params = monitorConfig['params'];
+      }
+
+      var burstCache = defaultBurstCache;
+      if ('burstCache' in monitorConfig) {
+        burstCache = monitorConfig['burstCache'];
+      }
+
+      if ('img' == whichCheck) {
+        console.log("Starting img check for " + name + " " + url +
+  	      " every " + siteRefresh + " seconds");
+        imgCheck(name, url, siteRefresh, burstCache, monitorDetails);
+      } else if ('http-get' == whichCheck) {
+        console.log("Starting http-get check for " + name + " " + url +
+  	      " every " + siteRefresh + " seconds");
+        httpGetCheck(name, url, siteRefresh, burstCache, params, monitorDetails);
+      } else {
+        console.log('Unsure what to do for ' + name + ' ' + whichCheck);
+      }
+    }
+  }
+}
+
+function genImgCheck(name, url, siteRefresh, burstCache, monitorElm) {
+  return function() {
+    imgCheck(name, url, siteRefresh, burstCache, monitorElm);
+  }
+}
+
+function imgCheck(name, url, siteRefresh, burstCache, monitorElm) {
+  var statusElm = monitorElm.querySelector('.monitor-status');
+  var monitorDetails = monitorElm.querySelector('.monitor-details');
+  setStatus(statusElm, 'checking');
+
+  var img = document.createElement('img');
+  img.onload = function() {
+    logMessage(monitorDetails, name, "up");
+    img.remove();
+    setStatus(statusElm, 'up');
+    setTimeout(genImgCheck(name, url, siteRefresh, burstCache, monitorElm), siteRefresh*1000);
+  }
+  img.onerror = function() {
+    logMessage(monitorDetails, name, "down");
+    img.remove();
+    setStatus(statusElm, 'down');
+    setTimeout(genImgCheck(name, url, siteRefresh, burstCache, monitorElm), siteRefresh*1000);
+  }
+
+  var target = url;
+  if (burstCache) {
+    target = addCacheBurst(url);
+  }
+  img.src = target;
+}
+
+function genHttpGetCheck(name, url, siteRefresh, burstCache, params, monitorElm) {
+  return function() {
+    httpGetCheck(name, url, siteRefresh, burstCache, params, monitorElm);
+  }
+}
+
+function httpGetCheck(name, url, siteRefresh, burstCache, params, monitorElm) {
+  var statusElm = monitorElm.querySelector('.monitor-status');
+  var monitorDetails = monitorElm.querySelector('.monitor-details');
+  setStatus(statusElm, 'checking');
+
+  var target = url;
+  if (burstCache) {
+    target = addCacheBurst(url);
+  }
+  fetch(target)
+  .then(response => { 
+    if (params['permitted-status'].includes(response.status)) {
+      logMessage(monitorDetails, name, "up (status-code: " + response.status + ")");
+      setStatus(statusElm, 'up');
+    } else {
+      // status code not permitted
+      logMessage(monitorDetails, name, "down (status-code: " + response.status + ")");
+      setStatus(statusElm, 'down');
+    }
+  })
+  .catch(reason=>{
+    // network error
+    logMessage(monitorDetails, name, "down (see developer tools network tab)");
+    setStatus(statusElm, 'down');
+  });
+
+  setTimeout(genHttpGetCheck(name, url, siteRefresh, burstCache, params, monitorElm), siteRefresh*1000);
+}
+
+function addCacheBurst(url) {
+  var target = url;
+  var cacheParam = '_cacheBurst=' + new Date().getTime();
+  if (target.includes('?')) {
+    target += '&' + cacheParam;
+  } else {
+    target += '?' + cacheParam;
+  }
+  return target;
+}
+
+
+function setupCustomCheck() {
+  var form = document.getElementById('custom-form');
+  var input = document.getElementById('custom-url');
+  var button = document.getElementById('custom-button');
+  var statusElm = document.getElementById('custom-status');
+  var logElm = document.getElementById('custom-log');
+  if (!form) return;
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var raw = input.value.trim();
+    if (!raw) return;
+    var target;
+    try {
+      target = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : 'https://' + raw);
+    } catch (err) {
+      statusElm.className = 'tag status is-danger';
+      statusElm.innerText = 'invalid URL';
+      return;
+    }
+    if (target.protocol !== 'https:' && target.protocol !== 'http:') {
+      statusElm.className = 'tag status is-danger';
+      statusElm.innerText = 'only http(s) URLs';
+      return;
+    }
+
+    button.disabled = true;
+    statusElm.className = 'tag status checking';
+    statusElm.innerText = 'checking';
+    var controller = new AbortController();
+    var timedOut = false;
+    var timer = setTimeout(function () { timedOut = true; controller.abort(); }, 8000);
+    var started = Date.now();
+
+    fetch(target.href, { mode: 'no-cors', cache: 'no-store', redirect: 'follow', signal: controller.signal })
+      .then(function () {
+        clearTimeout(timer);
+        var ms = Date.now() - started;
+        statusElm.className = 'tag status is-success';
+        statusElm.innerText = 'got a response';
+        logMessage(logElm, target.host, 'the browser got a network response after ' + ms + ' ms. With no-cors the browser hides the status code and body, so this only shows that a connection completed. A captive portal or a filter page can also answer.');
+      })
+      .catch(function (err) {
+        clearTimeout(timer);
+        var ms = Date.now() - started;
+        statusElm.className = 'tag status is-danger';
+        statusElm.innerText = timedOut ? 'timeout' : 'no response';
+        logMessage(logElm, target.host, timedOut
+          ? 'no network response after ' + ms + ' ms. The site may be blocked, slow, or unreachable.'
+          : 'no network response after ' + ms + ' ms. The site may be blocked, or the request may have failed for another network reason.');
+      })
+      .finally(function () { button.disabled = false; });
+  });
+}
+
+window.addEventListener("DOMContentLoaded", e => {
+  var noscript = document.querySelector('#noscript');
+  if (noscript) noscript.remove();
+  setup(MONITOR_CONFIG);
+  setupCustomCheck();
+});
+
+
+</script>
+</body>
+</html>

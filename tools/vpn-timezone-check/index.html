@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Compare your browser time zone with the time zone of your public IP address. A VPN heuristic, not proof.">
+<meta name="color-scheme" content="light dark">
+<title>VPN Time Zone Check</title>
+<style>
+  :root {
+    --bg: #f6f7fb; --panel: #ffffff; --text: #172033; --muted: #5b667a;
+    --line: #dfe4ee; --accent: #2563eb; --accent-text: #ffffff;
+    --ok: #0f8a5f; --warn: #b45309; --bad: #c0392b; --soft: #eef2f8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1220; --panel: #141c2f; --text: #eef3fb; --muted: #9aa8c4;
+      --line: #27324a; --accent: #67a9ff; --accent-text: #071326;
+      --ok: #4ade9f; --warn: #fbbf24; --bad: #f87171; --soft: #1a2438;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  main { max-width: 780px; margin: 0 auto; padding: 32px 18px 48px; }
+  h1 { font-size: clamp(26px, 5vw, 36px); line-height: 1.15; margin: 0 0 8px; letter-spacing: -.02em; }
+  .lede { color: var(--muted); margin: 0 0 20px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin: 0 0 16px; }
+  .warning { border-left: 4px solid var(--warn); background: var(--soft); }
+  .warning strong { display: block; margin-bottom: 4px; }
+  button {
+    font: 650 15px/1.2 inherit; color: var(--accent-text); background: var(--accent);
+    border: 0; border-radius: 9px; padding: 11px 16px; cursor: pointer;
+  }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+  .status { color: var(--muted); font-size: 14px; }
+  dl { display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 8px 14px; margin: 0; }
+  dt { color: var(--muted); font-size: 13px; }
+  dd { margin: 0; font-weight: 600; word-break: break-word; }
+  .verdict { margin-top: 16px; padding: 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--soft); }
+  .verdict.match { border-color: var(--ok); }
+  .verdict.differ { border-color: var(--bad); }
+  .verdict strong { display: block; font-size: 18px; margin-bottom: 4px; }
+  .verdict.match strong { color: var(--ok); }
+  .verdict.differ strong { color: var(--bad); }
+  .verdict p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+  [hidden] { display: none !important; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 22px; }
+  a { color: var(--accent); }
+  code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; }
+  @media (max-width: 520px) { dl { grid-template-columns: 1fr; gap: 2px; } dd { margin-bottom: 8px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>VPN Time Zone Check</h1>
+  <p class="lede">Compare the time zone your browser reports with the time zone of your public IP address.</p>
+
+  <div class="panel warning">
+    <strong>This is a heuristic, not proof.</strong>
+    A VPN with a server in your own time zone will match. A wrong system clock or a changed browser time zone can also make the results differ. Use this as one clue only. It cannot prove that a VPN is on or off.
+  </div>
+
+  <div class="panel">
+    <button id="run" type="button">Run check</button>
+    <div class="row"><span id="status" class="status" role="status">Not run yet.</span></div>
+  </div>
+
+  <div class="panel" id="results" hidden>
+    <dl>
+      <dt>Browser time zone</dt><dd id="browser-tz">—</dd>
+      <dt>Browser UTC offset now</dt><dd id="browser-offset">—</dd>
+      <dt>Public IP address</dt><dd id="ip">—</dd>
+      <dt>IP location</dt><dd id="ip-place">—</dd>
+      <dt>IP time zone</dt><dd id="ip-tz">—</dd>
+      <dt>IP UTC offset now</dt><dd id="ip-offset">—</dd>
+    </dl>
+    <div id="verdict" class="verdict">
+      <strong id="verdict-title">—</strong>
+      <p id="verdict-text"></p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <strong>How to read the result</strong>
+    <p>The browser time zone comes from <code>Intl.DateTimeFormat().resolvedOptions().timeZone</code>. The IP location comes from <code>https://ipwho.is/</code>, which sees your public IP address. If the two time zones differ, your traffic may leave through a VPN, proxy or remote network in another region. If they match, that does not show that your connection is direct.</p>
+  </div>
+
+  <footer>
+    <p>Adapted from <a href="https://github.com/dubniczky/VPN-Detect" target="_blank" rel="noopener noreferrer">dubniczky/VPN-Detect</a> (MIT, © 2022 Richard Antal Nagy). The original used the <code>ipgeolocation.io</code> API with an API key. This copy uses the keyless <code>ipwho.is</code> endpoint and runs fully in the browser. No analytics.</p>
+  </footer>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  var runBtn = document.getElementById('run');
+  var statusEl = document.getElementById('status');
+  var resultsEl = document.getElementById('results');
+  var verdictEl = document.getElementById('verdict');
+  var verdictTitle = document.getElementById('verdict-title');
+  var verdictText = document.getElementById('verdict-text');
+
+  function setText(id, value) {
+    document.getElementById(id).textContent = value;
+  }
+
+  function browserTimeZone() {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'unknown';
+    } catch (err) {
+      return 'unknown';
+    }
+  }
+
+  function offsetLabel(minutes) {
+    if (typeof minutes !== 'number' || isNaN(minutes)) return 'unknown';
+    var sign = minutes < 0 ? '-' : '+';
+    var abs = Math.abs(minutes);
+    var h = Math.floor(abs / 60);
+    var m = abs % 60;
+    return 'UTC' + sign + String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  }
+
+  function localOffsetMinutes(zone) {
+    try {
+      var parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: zone,
+        timeZoneName: 'longOffset'
+      }).formatToParts(new Date());
+      for (var i = 0; i < parts.length; i++) {
+        if (parts[i].type === 'timeZoneName') {
+          var v = parts[i].value;
+          if (v === 'GMT' || v === 'UTC') return 0;
+          var m = v.match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/);
+          if (m) {
+            var mins = parseInt(m[2], 10) * 60 + (m[3] ? parseInt(m[3], 10) : 0);
+            return m[1] === '-' ? -mins : mins;
+          }
+        }
+      }
+    } catch (err) {}
+    return null;
+  }
+
+  function showVerdict(kind, title, text) {
+    verdictEl.className = 'verdict' + (kind ? ' ' + kind : '');
+    verdictTitle.textContent = title;
+    verdictText.textContent = text;
+  }
+
+  runBtn.addEventListener('click', function () {
+    runBtn.disabled = true;
+    statusEl.textContent = 'Asking ipwho.is which IP and location it sees…';
+    resultsEl.hidden = true;
+
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 12000);
+
+    fetch('https://ipwho.is/', { cache: 'no-store', signal: controller.signal })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        clearTimeout(timer);
+        if (!data || data.success === false) {
+          throw new Error((data && data.message) || 'ipwho.is returned an error');
+        }
+
+        var bTz = browserTimeZone();
+        var bOffset = offsetLabel(-new Date().getTimezoneOffset());
+        var ipTz = (data.timezone && data.timezone.id) || 'unknown';
+        var ipOffsetRaw = data.timezone && typeof data.timezone.offset === 'number' ? data.timezone.offset : null;
+        if (ipOffsetRaw !== null && Math.abs(ipOffsetRaw) > 24 * 60) ipOffsetRaw = ipOffsetRaw / 60;
+        var ipOffset = offsetLabel(ipOffsetRaw);
+        if (data.timezone && typeof data.timezone.utc === 'string' && /^[+-][0-9]{2}:[0-9]{2}$/.test(data.timezone.utc)) ipOffset = 'UTC' + data.timezone.utc;
+        var ipOffsetFromZone = ipTz !== 'unknown' ? offsetLabel(localOffsetMinutes(ipTz)) : 'unknown';
+
+        var place = [data.city, data.region, data.country].filter(Boolean).join(', ') || 'unknown';
+        setText('browser-tz', bTz);
+        setText('browser-offset', bOffset);
+        setText('ip', data.ip || 'unknown');
+        setText('ip-place', place + (data.connection && data.connection.isp ? ' (' + data.connection.isp + ')' : ''));
+        setText('ip-tz', ipTz);
+        setText('ip-offset', ipOffset !== 'unknown' ? ipOffset : ipOffsetFromZone);
+
+        var sameZone = bTz !== 'unknown' && ipTz !== 'unknown' && bTz.toLowerCase() === ipTz.toLowerCase();
+        var sameOffset = bOffset !== 'unknown' && (ipOffset !== 'unknown' ? ipOffset : ipOffsetFromZone) === bOffset;
+
+        if (sameZone) {
+          showVerdict('match', 'Time zones match', 'Your browser time zone matches the time zone of your public IP. This does not prove that there is no VPN or proxy: a VPN in your own time zone also matches.');
+        } else if (sameOffset) {
+          showVerdict('match', 'Time zones differ, UTC offset matches', 'The browser reports ' + bTz + ' and the IP is in ' + ipTz + ', but both use ' + bOffset + ' right now. This is common with a VPN in another country in the same offset, or with a different zone name for the same offset.');
+        } else if (ipTz === 'unknown' || bTz === 'unknown') {
+          showVerdict('', 'Could not compare time zones', 'One of the time zones is not known to this browser. Check the table above.');
+        } else {
+          showVerdict('differ', 'Time zones differ', 'The browser reports ' + bTz + ' (' + bOffset + '), but the public IP is in ' + ipTz + ' (' + (ipOffset !== 'unknown' ? ipOffset : ipOffsetFromZone) + '). This may be a VPN, a proxy, a remote desktop, or a changed time zone setting. It is not proof.');
+        }
+        resultsEl.hidden = false;
+        statusEl.textContent = 'Check complete.';
+      })
+      .catch(function (err) {
+        clearTimeout(timer);
+        var msg = err && err.name === 'AbortError'
+          ? 'The request to ipwho.is timed out after 12 seconds.'
+          : 'Could not reach ipwho.is: ' + (err && err.message ? err.message : 'network error');
+        statusEl.textContent = msg;
+        resultsEl.hidden = false;
+        setText('browser-tz', browserTimeZone());
+        setText('browser-offset', offsetLabel(-new Date().getTimezoneOffset()));
+        setText('ip', 'not available');
+        setText('ip-place', 'not available');
+        setText('ip-tz', 'not available');
+        setText('ip-offset', 'not available');
+        showVerdict('', 'No IP result', 'The IP geolocation lookup failed. Check your internet connection, or the endpoint may be blocked or down. The browser time zone is still shown.');
+      })
+      .finally(function () { runBtn.disabled = false; });
+  });
+})();
+</script>
+</body>
+</html>
